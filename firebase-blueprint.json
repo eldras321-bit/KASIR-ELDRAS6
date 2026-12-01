@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated operator account profile for Kos Eldras6 workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Kos room rental cashier transaction with automated check-out timestamp and pricing breakdown.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "checkInTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "checkInText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "checkOutText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "checkOutTimestamp": {
+          "type": "number"
+        },
+        "checkedOutDone": {
+          "type": "boolean"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["AC", "NON_AC"]
+        },
+        "occupancy": {
+          "type": "string",
+          "enum": ["1 Orang", ">1 Orang"]
+        },
+        "durationType": {
+          "type": "string",
+          "enum": ["harian", "mingguan", "bulanan"]
+        },
+        "durationQty": {
+          "type": "number"
+        },
+        "durationText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "normalTotal": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "isNego": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "checkInTime",
+        "checkInText",
+        "checkOutText",
+        "checkOutTimestamp",
+        "checkedOutDone",
+        "guestName",
+        "roomNumber",
+        "roomType",
+        "occupancy",
+        "durationType",
+        "durationQty",
+        "durationText",
+        "normalTotal",
+        "total",
+        "isNego",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Google Sheets Apps Script webhook URL and workspace metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sheetWebAppUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "kosName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "sheetWebAppUrl", "kosName", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Operator profile isolated per authenticated user."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Boarding house rental transactions owned by the operator."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Operator configuration including Google Sheets webhook URL."
+    }
+  }
+}

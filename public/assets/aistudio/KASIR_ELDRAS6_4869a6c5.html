@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eldras6 - Sistem Manajemen & Kasir Kos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; }
+            .shadow-md, .shadow-sm { box-shadow: none !important; border: 1px solid #ddd; }
+        }
+        /* Animasi Lampu Merah Berkedip */
+        @keyframes pulseRed {
+            0%, 100% { background-color: #fef2f2; }
+            50% { background-color: #fee2e2; }
+        }
+        .row-overdue {
+            animation: pulseRed 2s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-indigo-700 text-white shadow-md no-print">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <div>
+                <h1 class="text-2xl font-bold tracking-wide">ELDRAS6</h1>
+                <p class="text-indigo-200 text-xs">Sistem Kasir, Auto Check-Out & Integrasi Spreadsheet</p>
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                <button onclick="toggleSheetModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow transition">
+                    <span id="sheetStatusDot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+                    Integrasi Google Sheets
+                </button>
+                <span id="currentDate" class="bg-indigo-800 px-3 py-1.5 rounded-lg text-xs"></span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+        <!-- BANNER PERINGATAN LAMPU MERAH (Muncul Otomatis Jika Ada yang Waktunya Check-Out) -->
+        <div id="overdueBanner" class="hidden bg-red-600 text-white p-4 rounded-xl shadow-lg border-2 border-red-400 no-print">
+            <div class="flex items-start gap-3">
+                <span class="relative flex h-4 w-4 mt-1 shrink-0">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-4 w-4 bg-red-200 border-2 border-white"></span>
+                </span>
+                <div class="flex-1">
+                    <h3 class="font-bold text-base uppercase tracking-wide">Peringatan: Waktu Check-Out Telah Tiba!</h3>
+                    <p id="overdueListText" class="text-sm text-red-100 mt-0.5"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Pengaturan Google Spreadsheet -->
+        <div id="sheetModal" class="hidden bg-white p-5 rounded-xl shadow-md border-2 border-emerald-500 no-print">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="font-bold text-slate-800">Pengaturan Sinkronisasi Google Spreadsheet</h3>
+                <button onclick="toggleSheetModal()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+            </div>
+            <p class="text-xs text-slate-600 mb-3">Tempelkan <b>Web App URL</b> dari Google Apps Script Anda agar setiap transaksi baru otomatis masuk ke Google Sheets.</p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="url" id="googleSheetUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" 
+                    class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <button onclick="saveSheetUrl()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                    Simpan URL
+                </button>
+            </div>
+            <p id="sheetSaveMsg" class="text-xs text-emerald-600 font-medium mt-2 hidden">URL berhasil disimpan! Transaksi baru akan otomatis dikirim ke Spreadsheet.</p>
+        </div>
+        
+        <!-- Bagian Atas: Form Kasir & Kalkulator -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 no-print">
+            
+            <!-- Form Input -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold text-slate-700 mb-4 border-b pb-2">Input Transaksi Sewa Kamar</h2>
+                <form id="bookingForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Nama Penghuni</label>
+                        <input type="text" id="guestName" required placeholder="Contoh: Budi Santoso" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Nomor / Nama Kamar</label>
+                        <input type="text" id="roomNumber" required placeholder="Contoh: Kamar 04" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Tipe Kamar</label>
+                        <select id="roomType" onchange="calculateAll()" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                            <option value="AC">Kamar Ber-AC</option>
+                            <option value="NON_AC">Kamar Non-AC</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Jumlah Penghuni</label>
+                        <select id="occupancy" onchange="calculateAll()" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                            <option value="1">1 Orang</option>
+                            <option value="2">Lebih dari 1 Orang (>1)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Paket Sewa</label>
+                        <select id="durationType" onchange="calculateAll()" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                            <option value="harian">Harian (Per 24 Jam)</option>
+                            <option value="mingguan">Mingguan (7 Hari)</option>
+                            <option value="bulanan">Bulanan (1 Bulan)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Durasi (<span id="unitLabel">Hari</span>)</label>
+                        <input type="number" id="durationQty" value="1" min="1" required oninput="calculateAll()" 
+                            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+
+                    <!-- Waktu Check-In & Auto Check-Out -->
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Waktu Check-In</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="date" id="checkInDate" required onchange="calculateAll()"
+                                class="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <input type="time" id="checkInTime" required onchange="calculateAll()"
+                                class="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">Estimasi Check-Out (Otomatis)</label>
+                        <input type="text" id="checkOutDisplay" readonly 
+                            class="w-full px-3 py-2 bg-slate-100 border border-slate-300 rounded-lg text-sm font-semibold text-indigo-700 cursor-not-allowed">
+                    </div>
+
+                    <!-- Fitur Harga Nego -->
+                    <div class="md:col-span-2 bg-amber-50/70 border border-amber-200 p-3 rounded-lg">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <label for="negoPrice" class="block text-sm font-bold text-amber-900">Harga Nego / Kesepakatan (Opsional)</label>
+                                <p class="text-xs text-amber-700">Kosongkan jika menggunakan tarif normal. Isi total harga akhir jika nego.</p>
+                            </div>
+                            <div class="w-full sm:w-56">
+                                <input type="number" id="negoPrice" min="0" placeholder="Rp (Tarif Normal)" oninput="calculateAll()"
+                                    class="w-full px-3 py-2 border border-amber-300 rounded-lg bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="md:col-span-2 pt-1">
+                        <button type="submit" id="submitBtn"
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-lg transition shadow">
+                            + Simpan Transaksi ke Laporan
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Rincian Kalkulasi Real-time -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-700 mb-4 border-b pb-2">Rincian Biaya & Jadwal</h2>
+                    <div class="space-y-2.5 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Tarif Dasar (1 Orang):</span>
+                            <span id="displayBasePrice" class="font-medium">Rp 100.000</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Tambahan (>1 Orang):</span>
+                            <span id="displayExtraPrice" class="font-medium text-amber-600">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Pengali Durasi:</span>
+                            <span id="displayMultiplier" class="font-medium">x 1 Hari</span>
+                        </div>
+                        <div class="flex justify-between pt-2 border-t border-slate-100">
+                            <span class="text-slate-500">Total Tarif Normal:</span>
+                            <span id="displayNormalTotal" class="font-semibold text-slate-700">Rp 100.000</span>
+                        </div>
+                        <div id="negoBadgeRow" class="hidden flex justify-between text-amber-700 bg-amber-50 px-2 py-1 rounded">
+                            <span class="font-medium">Selisih Nego:</span>
+                            <span id="displayNegoDiff" class="font-bold">- Rp 0</span>
+                        </div>
+                    </div>
+
+                    <!-- Info Jadwal Singkat -->
+                    <div class="mt-4 bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Masuk:</span>
+                            <span id="summaryIn" class="font-medium text-slate-700">-</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Keluar:</span>
+                            <span id="summaryOut" class="font-bold text-indigo-700">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-5 pt-4 border-t-2 border-dashed border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs text-slate-500 uppercase font-semibold">Total Tagihan Akhir</span>
+                        <span id="statusNegoTag" class="hidden text-[10px] bg-amber-500 text-white px-2 py-0.5 rounded-full font-bold uppercase">Harga Nego</span>
+                    </div>
+                    <span id="displayTotal" class="text-3xl font-extrabold text-indigo-700 block mt-1">Rp 100.000</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bagian Bawah: Laporan Keuangan -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">Laporan & Status Kamar Eldras6</h2>
+                    <p class="text-xs text-slate-500">Lampu merah menyala otomatis jika penghuni sudah melewati batas waktu Check-Out</p>
+                </div>
+
+                <!-- Tombol Filter & Export -->
+                <div class="flex flex-wrap gap-2 no-print">
+                    <select id="reportFilter" onchange="renderReport()" 
+                        class="px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="all">Semua Waktu</option>
+                        <option value="today">Laporan Hari Ini</option>
+                        <option value="week">Laporan Minggu Ini (7 Hari Terakhir)</option>
+                        <option value="month">Laporan Bulan Ini</option>
+                    </select>
+
+                    <button onclick="exportXLS()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm px-3 py-2 rounded-lg transition font-medium">
+                        Unduh Excel (.xls)
+                    </button>
+                    <button onclick="window.print()" class="bg-slate-700 hover:bg-slate-800 text-white text-sm px-3 py-2 rounded-lg transition font-medium">
+                        Cetak PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kartu Ringkasan -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-lg">
+                    <span class="text-xs font-semibold text-indigo-600 uppercase">Total Pendapatan</span>
+                    <p id="summaryRevenue" class="text-2xl font-bold text-indigo-900 mt-1">Rp 0</p>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-100 p-4 rounded-lg">
+                    <span class="text-xs font-semibold text-emerald-600 uppercase">Total Transaksi</span>
+                    <p id="summaryCount" class="text-2xl font-bold text-emerald-900 mt-1">0 Transaksi</p>
+                </div>
+                <div class="bg-amber-50 border border-amber-100 p-4 rounded-lg">
+                    <span class="text-xs font-semibold text-amber-600 uppercase">Kamar AC vs Non-AC</span>
+                    <p id="summaryRoomSplit" class="text-lg font-bold text-amber-900 mt-1">0 AC / 0 Non-AC</p>
+                </div>
+            </div>
+
+            <!-- Tabel Data -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-y border-slate-200">
+                            <th class="py-3 px-4">Status</th>
+                            <th class="py-3 px-4">Jadwal Check-In & Out</th>
+                            <th class="py-3 px-4">Penghuni</th>
+                            <th class="py-3 px-4">Kamar</th>
+                            <th class="py-3 px-4">Durasi</th>
+                            <th class="py-3 px-4 text-right">Total Biaya</th>
+                            <th class="py-3 px-4 text-center no-print">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reportTableBody" class="divide-y divide-slate-200 text-sm">
+                        <!-- Data diisi oleh JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Database Tarif Sesuai Ketentuan Eldras6
+        const PRICING = {
+            AC: {
+                harian:   { base: 100000,  extra: 50000,  label: 'Hari' },
+                mingguan: { base: 450000,  extra: 250000, label: 'Minggu' },
+                bulanan:  { base: 1000000, extra: 300000, label: 'Bulan' }
+            },
+            NON_AC: {
+                harian:   { base: 65000,   extra: 35000,  label: 'Hari' },
+                mingguan: { base: 300000,  extra: 125000, label: 'Minggu' },
+                bulanan:  { base: 750000,  extra: 250000, label: 'Bulan' }
+            }
+        };
+
+        // Inisialisasi Data & URL Google Sheets
+        let transactions = JSON.parse(localStorage.getItem('eldras6_data')) || [];
+        let sheetWebAppUrl = localStorage.getItem('eldras6_sheet_url') || '';
+
+        const formatRp = (angka) => {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
+        };
+
+        const formatDateShort = (dateObj) => {
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const y = dateObj.getFullYear();
+            return `${d}/${m}/${y}`;
+        };
+
+        const formatTimeShort = (dateObj) => {
+            const h = String(dateObj.getHours()).padStart(2, '0');
+            const min = String(dateObj.getMinutes()).padStart(2, '0');
+            return `${h}:${min}`;
+        };
+
+        function setDefaultDateTime() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+
+            document.getElementById('checkInDate').value = `${year}-${month}-${day}`;
+            document.getElementById('checkInTime').value = `${hours}:${minutes}`;
+        }
+
+        function updateSheetIndicator() {
+            const dot = document.getElementById('sheetStatusDot');
+            if (sheetWebAppUrl) {
+                dot.classList.remove('bg-amber-300');
+                dot.classList.add('bg-lime-400');
+                document.getElementById('googleSheetUrl').value = sheetWebAppUrl;
+            } else {
+                dot.classList.add('bg-amber-300');
+                dot.classList.remove('bg-lime-400');
+            }
+        }
+
+        function toggleSheetModal() {
+            document.getElementById('sheetModal').classList.toggle('hidden');
+        }
+
+        function saveSheetUrl() {
+            const url = document.getElementById('googleSheetUrl').value.trim();
+            sheetWebAppUrl = url;
+            localStorage.setItem('eldras6_sheet_url', url);
+            updateSheetIndicator();
+            const msg = document.getElementById('sheetSaveMsg');
+            msg.classList.remove('hidden');
+            setTimeout(() => msg.classList.add('hidden'), 3000);
+        }
+
+        window.onload = () => {
+            setDefaultDateTime();
+            updateSheetIndicator();
+            document.getElementById('currentDate').innerText = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            calculateAll();
+            renderReport();
+
+            // Cek status peringatan lampu merah secara otomatis setiap 15 detik
+            setInterval(renderReport, 15000);
+        };
+
+        // Kalkulasi Harga & Waktu Check-Out Otomatis
+        function calculateAll() {
+            const roomType = document.getElementById('roomType').value;
+            const occupancy = document.getElementById('occupancy').value;
+            const durationType = document.getElementById('durationType').value;
+            const qty = parseInt(document.getElementById('durationQty').value) || 1;
+            const negoInput = document.getElementById('negoPrice').value;
+
+            const rate = PRICING[roomType][durationType];
+            const basePrice = rate.base;
+            const extraPrice = occupancy === '2' ? rate.extra : 0;
+            const subTotal = basePrice + extraPrice;
+            const normalTotal = subTotal * qty;
+
+            const isNego = negoInput !== '' && parseFloat(negoInput) >= 0;
+            const finalTotal = isNego ? parseFloat(negoInput) : normalTotal;
+            const negoDiff = normalTotal - finalTotal;
+
+            const inDateVal = document.getElementById('checkInDate').value;
+            const inTimeVal = document.getElementById('checkInTime').value || '12:00';
+            let checkInFormatted = '-';
+            let checkOutFormatted = '-';
+            let checkOutTimestamp = null;
+
+            if (inDateVal) {
+                const startDate = new Date(`${inDateVal}T${inTimeVal}:00`);
+                const endDate = new Date(startDate.getTime());
+
+                if (durationType === 'harian') {
+                    endDate.setHours(endDate.getHours() + (24 * qty));
+                } else if (durationType === 'mingguan') {
+                    endDate.setDate(endDate.getDate() + (7 * qty));
+                } else if (durationType === 'bulanan') {
+                    endDate.setMonth(endDate.getMonth() + qty);
+                }
+
+                checkInFormatted = `${formatDateShort(startDate)} ${formatTimeShort(startDate)}`;
+                checkOutFormatted = `${formatDateShort(endDate)} ${formatTimeShort(endDate)}`;
+                checkOutTimestamp = endDate.getTime();
+            }
+
+            document.getElementById('unitLabel').innerText = rate.label;
+            document.getElementById('displayBasePrice').innerText = formatRp(basePrice);
+            document.getElementById('displayExtraPrice').innerText = formatRp(extraPrice);
+            document.getElementById('displayMultiplier').innerText = `x ${qty} ${rate.label}`;
+            
+            const normalTotalEl = document.getElementById('displayNormalTotal');
+            normalTotalEl.innerText = formatRp(normalTotal);
+
+            if (isNego) {
+                normalTotalEl.classList.add('line-through', 'text-slate-400');
+                document.getElementById('negoBadgeRow').classList.remove('hidden');
+                document.getElementById('statusNegoTag').classList.remove('hidden');
+                const sign = negoDiff >= 0 ? '-' : '+';
+                document.getElementById('displayNegoDiff').innerText = `${sign} ${formatRp(Math.abs(negoDiff))}`;
+            } else {
+                normalTotalEl.classList.remove('line-through', 'text-slate-400');
+                document.getElementById('negoBadgeRow').classList.add('hidden');
+                document.getElementById('statusNegoTag').classList.add('hidden');
+            }
+
+            document.getElementById('displayTotal').innerText = formatRp(finalTotal);
+            document.getElementById('checkOutDisplay').value = checkOutFormatted;
+            document.getElementById('summaryIn').innerText = checkInFormatted;
+            document.getElementById('summaryOut').innerText = checkOutFormatted;
+
+            return { 
+                normalTotal, 
+                finalTotal, 
+                isNego, 
+                unitLabel: rate.label, 
+                checkInFormatted, 
+                checkOutFormatted,
+                checkOutTimestamp
+            };
+        }
+
+        // Kirim Data ke Google Spreadsheet via Apps Script
+        async function syncToGoogleSheet(txData) {
+            if (!sheetWebAppUrl) return;
+            try {
+                await fetch(sheetWebAppUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(txData)
+                });
+            } catch (err) {
+                console.error('Gagal mengirim ke Google Sheets:', err);
+            }
+        }
+
+        // Simpan Transaksi
+        document.getElementById('bookingForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const calc = calculateAll();
+            const btn = document.getElementById('submitBtn');
+            btn.innerText = 'Menyimpan...';
+            btn.disabled = true;
+
+            const newTx = {
+                id: Date.now(),
+                date: document.getElementById('checkInDate').value,
+                checkInText: calc.checkInFormatted,
+                checkOutText: calc.checkOutFormatted,
+                checkOutTimestamp: calc.checkOutTimestamp,
+                checkedOutDone: false,
+                guestName: document.getElementById('guestName').value,
+                roomNumber: document.getElementById('roomNumber').value,
+                roomType: document.getElementById('roomType').value,
+                occupancy: document.getElementById('occupancy').value === '1' ? '1 Orang' : '>1 Orang',
+                durationText: `${document.getElementById('durationQty').value} ${calc.unitLabel}`,
+                normalTotal: calc.normalTotal,
+                total: calc.finalTotal,
+                isNego: calc.isNego
+            };
+
+            transactions.unshift(newTx);
+            localStorage.setItem('eldras6_data', JSON.stringify(transactions));
+
+            // Sinkronisasi ke Google Sheets jika URL sudah diatur
+            await syncToGoogleSheet(newTx);
+            
+            this.reset();
+            setDefaultDateTime();
+            calculateAll();
+            renderReport();
+
+            btn.innerText = '+ Simpan Transaksi ke Laporan';
+            btn.disabled = false;
+        });
+
+        // Tandai penghuni sudah check-out (mematikan lampu merah)
+        function markCheckedOut(id) {
+            transactions = transactions.map(t => t.id === id ? { ...t, checkedOutDone: true } : t);
+            localStorage.setItem('eldras6_data', JSON.stringify(transactions));
+            renderReport();
+        }
+
+        // Hapus Transaksi
+        function deleteTx(id) {
+            if(confirm('Hapus data transaksi ini?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                localStorage.setItem('eldras6_data', JSON.stringify(transactions));
+                renderReport();
+            }
+        }
+
+        // Filter & Render Laporan
+        function getFilteredTransactions() {
+            const filter = document.getElementById('reportFilter').value;
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+            return transactions.filter(tx => {
+                if (filter === 'all') return true;
+                if (filter === 'today') return tx.date === todayStr;
+                
+                const txDate = new Date(tx.date);
+                if (filter === 'week') {
+                    const sevenDaysAgo = new Date();
+                    sevenDaysAgo.setDate(now.getDate() - 7);
+                    return txDate >= sevenDaysAgo && txDate <= now;
+                }
+                if (filter === 'month') {
+                    return txDate.getMonth() === now.getMonth() && txDate.getFullYear() === now.getFullYear();
+                }
+                return true;
+            });
+        }
+
+        function renderReport() {
+            const filtered = getFilteredTransactions();
+            const tbody = document.getElementById('reportTableBody');
+            tbody.innerHTML = '';
+
+            let totalRev = 0;
+            let acCount = 0;
+            let nonAcCount = 0;
+            const nowMs = Date.now();
+            const overdueRooms = [];
+
+            // Cek semua transaksi aktif untuk banner lampu merah global
+            transactions.forEach(tx => {
+                if (!tx.checkedOutDone && tx.checkOutTimestamp && nowMs >= tx.checkOutTimestamp) {
+                    overdueRooms.push(`${tx.roomNumber} (${tx.guestName})`);
+                }
+            });
+
+            const banner = document.getElementById('overdueBanner');
+            if (overdueRooms.length > 0) {
+                banner.classList.remove('hidden');
+                document.getElementById('overdueListText').innerText = `Kamar berikut telah melewati batas waktu check-out: ${overdueRooms.join(', ')}.`;
+            } else {
+                banner.classList.add('hidden');
+            }
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400">Belum ada data transaksi pada periode ini.</td></tr>`;
+            } else {
+                filtered.forEach(tx => {
+                    totalRev += tx.total;
+                    if (tx.roomType === 'AC') acCount++; else nonAcCount++;
+
+                    const isOverdue = !tx.checkedOutDone && tx.checkOutTimestamp && nowMs >= tx.checkOutTimestamp;
+                    const rowClass = isOverdue ? 'row-overdue border-l-4 border-l-red-600' : 'hover:bg-slate-50';
+
+                    // Indikator Status Lampu
+                    let statusHtml = '';
+                    if (tx.checkedOutDone) {
+                        statusHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                            <span class="w-2 h-2 rounded-full bg-slate-400"></span> Selesai
+                        </span>`;
+                    } else if (isOverdue) {
+                        statusHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-300">
+                            <span class="relative flex h-2.5 w-2.5">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600"></span>
+                            </span>
+                            WAKTU CEKOUT
+                        </span>`;
+                    } else {
+                        statusHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Menginap
+                        </span>`;
+                    }
+
+                    const badgeColor = tx.roomType === 'AC' ? 'bg-sky-100 text-sky-700' : 'bg-orange-100 text-orange-700';
+                    const roomLabel = tx.roomType === 'AC' ? 'AC' : 'Non-AC';
+                    const inText = tx.checkInText || tx.date;
+                    const outText = tx.checkOutText || '-';
+
+                    const negoTag = tx.isNego 
+                        ? `<span class="inline-block bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.5 rounded font-bold ml-1">NEGO</span>
+                           <div class="text-[11px] text-slate-400 line-through">${formatRp(tx.normalTotal)}</div>` 
+                        : '';
+
+                    const checkoutBtn = !tx.checkedOutDone 
+                        ? `<button onclick="markCheckedOut(${tx.id})" class="block mx-auto mb-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[11px] font-semibold">Konfirmasi Keluar</button>` 
+                        : '';
+
+                    tbody.innerHTML += `
+                        <tr class="${rowClass}">
+                            <td class="py-3 px-4 whitespace-nowrap">${statusHtml}</td>
+                            <td class="py-3 px-4 whitespace-nowrap text-xs">
+                                <div class="text-slate-500">In: <span class="font-medium text-slate-700">${inText}</span></div>
+                                <div class="${isOverdue ? 'text-red-600 font-bold' : 'text-indigo-600 font-semibold'} mt-0.5">Out: ${outText}</div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="font-medium text-slate-800">${tx.guestName}</div>
+                                <div class="text-xs text-slate-500">${tx.occupancy}</div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="font-medium">${tx.roomNumber}</span>
+                                <span class="ml-1 text-xs px-2 py-0.5 rounded-full font-semibold ${badgeColor}">${roomLabel}</span>
+                            </td>
+                            <td class="py-3 px-4">${tx.durationText}</td>
+                            <td class="py-3 px-4 text-right">
+                                <div class="font-bold text-slate-800">${formatRp(tx.total)}${negoTag}</div>
+                            </td>
+                            <td class="py-3 px-4 text-center no-print">
+                                ${checkoutBtn}
+                                <button onclick="deleteTx(${tx.id})" class="text-red-500 hover:text-red-700 text-xs font-semibold">Hapus</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+
+            document.getElementById('summaryRevenue').innerText = formatRp(totalRev);
+            document.getElementById('summaryCount').innerText = `${filtered.length} Transaksi`;
+            document.getElementById('summaryRoomSplit').innerText = `${acCount} AC / ${nonAcCount} Non-AC`;
+        }
+
+        // Export ke File Excel (.xls) Terstruktur
+        function exportXLS() {
+            const filtered = getFilteredTransactions();
+            if (filtered.length === 0) return alert('Tidak ada data untuk diunduh.');
+
+            let tableRows = '';
+            let grandTotal = 0;
+
+            filtered.forEach((tx, index) => {
+                grandTotal += tx.total;
+                const statusHarga = tx.isNego ? 'Nego' : 'Normal';
+                const normal = tx.normalTotal || tx.total;
+                const statusKamar = tx.checkedOutDone ? 'Sudah Check-Out' : 'Aktif';
+
+                tableRows += `
+                    <tr>
+                        <td style="border:1px solid #999; text-align:center;">${index + 1}</td>
+                        <td style="border:1px solid #999;">${tx.checkInText || tx.date}</td>
+                        <td style="border:1px solid #999;">${tx.checkOutText || '-'}</td>
+                        <td style="border:1px solid #999;">${tx.guestName}</td>
+                        <td style="border:1px solid #999;">${tx.roomNumber}</td>
+                        <td style="border:1px solid #999;">${tx.roomType === 'AC' ? 'Kamar AC' : 'Kamar Non-AC'}</td>
+                        <td style="border:1px solid #999;">${tx.occupancy}</td>
+                        <td style="border:1px solid #999;">${tx.durationText}</td>
+                        <td style="border:1px solid #999;">${statusHarga}</td>
+                        <td style="border:1px solid #999;">${normal}</td>
+                        <td style="border:1px solid #999; font-weight:bold;">${tx.total}</td>
+                        <td style="border:1px solid #999;">${statusKamar}</td>
+                    </tr>
+                `;
+            });
+
+            const excelHtml = `
+                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+                <head><meta charset="utf-8" /></head>
+                <body>
+                    <h3>LAPORAN PENDAPATAN KOS ELDRAS6</h3>
+                    <p>Tanggal Unduh: ${new Date().toLocaleString('id-ID')}</p>
+                    <table style="border-collapse:collapse;">
+                        <thead>
+                            <tr style="background-color:#3730a3; color:#ffffff; font-weight:bold;">
+                                <th style="border:1px solid #999;">No</th>
+                                <th style="border:1px solid #999;">Waktu Check-In</th>
+                                <th style="border:1px solid #999;">Waktu Check-Out</th>
+                                <th style="border:1px solid #999;">Nama Penghuni</th>
+                                <th style="border:1px solid #999;">Kamar</th>
+                                <th style="border:1px solid #999;">Tipe Kamar</th>
+                                <th style="border:1px solid #999;">Penghuni</th>
+                                <th style="border:1px solid #999;">Durasi</th>
+                                <th style="border:1px solid #999;">Status Tarif</th>
+                                <th style="border:1px solid #999;">Tarif Normal (Rp)</th>
+                                <th style="border:1px solid #999;">Total Akhir (Rp)</th>
+                                <th style="border:1px solid #999;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tableRows}
+                            <tr style="background-color:#e0e7ff; font-weight:bold;">
+                                <td colspan="10" style="border:1px solid #999; text-align:right;">TOTAL PENDAPATAN:</td>
+                                <td style="border:1px solid #999;">${grandTotal}</td>
+                                <td style="border:1px solid #999;"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </body>
+                </html>
+            `;
+
+            const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Laporan_Eldras6_${new Date().toISOString().split('T')[0]}.xls`;
+            link.click();
+        }
+    </script>
+</body>
+</html>
