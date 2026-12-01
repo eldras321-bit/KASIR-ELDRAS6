@@ -1,0 +1,8 @@
+{
+  "name": "Eldras6 - Kasir & Manajemen Kos",
+  "description": "Sistem kasir sewa kamar kos, pemantauan jadwal check-out otomatis, laporan keuangan, dan integrasi Google Sheets untuk Kos Eldras6.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
